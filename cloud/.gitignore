@@ -1,0 +1,7 @@
+secrets.py
+*.db
+*.db-wal
+*.db-shm
+settings.json
+__pycache__/
+.pytest_cache/
