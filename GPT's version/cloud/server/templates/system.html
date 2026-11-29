@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>Wristband monitor</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='system.css') }}">
+  <script defer src="{{ url_for('static', filename='system.js') }}"></script>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>Wristband monitor</h1>
+      <button id="refresh" type="button">Refresh</button>
+    </header>
+    <div class="layout">
+      <section class="panel">
+        <div class="heading"><h2>Primary board</h2><span class="connection" id="connection">Checking</span></div>
+        <p id="board-message" role="status"></p>
+        <dl class="sensors">
+          <div><dt>Left</dt><dd id="sensor-L">—</dd></div>
+          <div><dt>Center</dt><dd id="sensor-C">—</dd></div>
+          <div><dt>Right</dt><dd id="sensor-R">—</dd></div>
+        </dl>
+        <dl class="details">
+          <div><dt>Right motor cue</dt><dd id="cue">—</dd></div>
+          <div><dt>Warning range</dt><dd id="range">—</dd></div>
+          <div><dt>Quiet mode</dt><dd id="quiet">—</dd></div>
+          <div><dt>Left-arm link</dt><dd id="link">—</dd></div>
+          <div><dt>Hardware faults</dt><dd id="faults">—</dd></div>
+        </dl>
+      </section>
+
+      <section class="panel">
+        <h2>Board control</h2>
+        <form id="controls">
+          {% if control_key_required %}
+          <label for="control-key">Dashboard control key</label>
+          <input id="control-key" type="password" autocomplete="off">
+          {% endif %}
+          <label for="command">Typed or spoken command</label>
+          <input id="command" type="text" maxlength="200" placeholder="Set range to 2 meters" required>
+          <div class="buttons">
+            <button id="send" class="primary" type="submit">Send to board</button>
+            <button id="record" type="button">Record voice</button>
+          </div>
+          <p class="hint">Try “quiet mode on” or “get status”. Settings apply to the primary board.</p>
+        </form>
+        <p id="voice-message" role="status"></p>
+        <output id="command-result" aria-live="polite"></output>
+      </section>
+
+      <section class="panel chart">
+        <div class="heading"><h2>Obstacle distance</h2><span class="unit">By event order</span></div>
+        <div id="plot" aria-live="off">Waiting for telemetry…</div>
+        <p class="hint" id="session"></p>
+      </section>
+
+      <section class="panel">
+        <h2>Walk summary</h2>
+        <dl class="details">
+          <div><dt>Observed time</dt><dd id="duration">—</dd></div>
+          <div><dt>Closest obstacle</dt><dd id="closest">—</dd></div>
+          <div><dt>Warning events</dt><dd id="warnings">—</dd></div>
+          <div><dt>Possible drop-offs</dt><dd id="drops">—</dd></div>
+          <div><dt>Estimated steps</dt><dd id="steps">—</dd></div>
+          <div><dt>Cadence</dt><dd id="cadence">—</dd></div>
+        </dl>
+        <p class="hint" id="gait-message"></p>
+      </section>
+    </div>
+    <section class="panel events">
+      <div class="heading"><h2>Recent telemetry</h2><span class="unit" id="updated"></span></div>
+      <div class="scroll">
+        <table><thead><tr><th>Board uptime</th><th>Direction</th><th>Distance</th><th>Event</th><th>AI label</th></tr></thead>
+          <tbody id="events"></tbody>
+        </table>
+      </div>
+      <p id="data-message" role="status"></p>
+    </section>
+  </main>
+</body>
+</html>
