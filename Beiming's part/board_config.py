@@ -1,23 +1,24 @@
 """Copy to each Feather. Fill the GPIO numbers for that board, then set ROLE."""
 
-ROLE = None  # "left" or "primary" (right arm)
+ROLE = None  # SET BEFORE EACH UPLOAD: "left" for the left board, "primary" for the right board
 
 # The three ToF sensors point forward. Each dict describes one physical board.
 LEFT = {
-    "SDA": None, "SCL": None,
-    "XSHUT_LEFT": None,                          # optional on a single-sensor bus
-    "SPI_SCK": None, "SPI_MOSI": None, "SPI_MISO": None, "ADXL_CS": None,
-    "ADXL_INT1": None,                           # only needed for motion wake
-    "BTN_RANGE": None, "BTN_QUIET": None,        # active-low, connect to GND
-    "BAT_ADC": None,                             # optional divided battery input
+    "SDA": 23, "SCL": 22,                        # Feather labels SDA / SCL
+    "XSHUT_LEFT": None,                          # single sensor on this board: not wired
+    "SPI_SCK": None, "SPI_MOSI": None, "SPI_MISO": None, "ADXL_CS": None,   # no accelerometer on the left arm
+    "ADXL_INT1": None,
+    "BTN_RANGE": None, "BTN_QUIET": None,        # no buttons built (change range/quiet from the dashboard)
+    "BAT_ADC": 35,                               # Feather's built-in battery monitor (reads Vbat / 2)
 }
 PRIMARY = {
-    "SDA": None, "SCL": None,
-    "XSHUT_RIGHT": None, "XSHUT_CENTER": None,   # both required for dual ToF
-    "SPI_SCK": None, "SPI_MOSI": None, "SPI_MISO": None, "ADXL_CS": None,
-    "ADXL_INT1": None,
-    "BTN_RANGE": None, "BTN_QUIET": None,
-    "BAT_ADC": None,
+    "SDA": 23, "SCL": 22,                        # Feather labels SDA / SCL
+    "XSHUT_RIGHT": 32, "XSHUT_CENTER": 33,       # Feather labels 32 and 33
+    "SPI_SCK": 5, "SPI_MOSI": 18, "SPI_MISO": 19,   # Feather labels SCK, MO, MI
+    "ADXL_CS": 4,                                # Feather label A5 (GPIO4)
+    "ADXL_INT1": 27,                             # Feather label 27 (RTC pin, for motion wake)
+    "BTN_RANGE": None, "BTN_QUIET": None,        # no buttons built
+    "BAT_ADC": 35,                               # Feather's built-in battery monitor (reads Vbat / 2)
 }
 
 I2C_ID = 0
@@ -33,7 +34,7 @@ MOTION_FORWARD_AXIS = 0             # ADXL345: X=0, Y=1, Z=2
 MOUNT_PITCH_DEG = 0                 # signed offset for sensor-to-IMU mounting
 NEAR_RANGE_MM = 1500
 FAR_RANGE_MM = 3000
-BAT_DIVIDER = None                  # Vbattery / Vadc, from the actual circuit
+BAT_DIVIDER = 2                     # Feather's on-board divider: Vbattery / Vadc = 2
 WDT_MS = 8000
 
 # Cross-arm link is optional during single-arm bench tests. Set each peer to
