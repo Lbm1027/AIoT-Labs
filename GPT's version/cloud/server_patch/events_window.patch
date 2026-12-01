@@ -1,0 +1,12 @@
+--- server_patch/app.py.orig	2026-12-01 12:50:27.474049556 -0500
++++ server_patch/app.py	2026-12-01 12:50:27.492128084 -0500
+@@ -381,7 +381,8 @@
+             limit = max(1, min(int(request.args.get("limit", 100)), 1000))
+         except ValueError:
+             return jsonify(ok=False, error="limit must be an integer"), 400
+-        return jsonify(ok=True, events=fetch(limit, request.args.get("device")))
++        return jsonify(ok=True, events=fetch(limit, request.args.get("device"),
++                                             include_window=request.args.get("window") == "1"))
+ 
+     def stats_dict():
+         db = get_db()
