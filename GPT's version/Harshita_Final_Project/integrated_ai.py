@@ -1,12 +1,17 @@
 """Host-side command, classification and walk-summary adapters for the wristband."""
 
 import math
+import os
 import re
 
 from .edge_classifier_and_voice import (
     DEFAULT_TRAINING_EXAMPLES, _euclidean_distance, _features_to_vector,
 )
+from .features import (
+    MAX_GAP_MS, ZONES, _newest_run, _number, _pitch, _window, event_features,
+)
 from .gate_and_walk_summary import estimate_gait_from_readings
+from .knn_model import KNNModel
 
 
 def parse_control(text):
@@ -45,82 +50,33 @@ def parse_control(text):
     raise ValueError("Try 'get status', 'set range to 2 meters', or 'quiet mode on'.")
 
 
-def _number(value):
-    return type(value) in (int, float) and math.isfinite(value)
+def classify_event(event, model=None):
+    """Advisory local label, or None for uncertain/sparse data.
 
-
-def _pitch(row):
-    value = row.get("tilt")
-    return value if _number(value) and -90 <= value <= 90 else None
-
-
-ZONES = ("L", "C", "R")
-MAX_GAP_MS = 350  # same age budget used for Part A's sensor readings
-
-
-def _window(event):
-    raw = event.get("window")
-    if not isinstance(raw, (list, tuple)):
-        return []
-    by_time = {}
-    for row in raw[-40:]:
-        if isinstance(row, dict) and _number(row.get("t_ms")) and row["t_ms"] >= 0:
-            by_time[row["t_ms"]] = row
-    return [by_time[t] for t in sorted(by_time)]
-
-
-def _newest_run(rows, zones):
-    run = []
-    for row in rows:
-        ranges = [row.get(z + "_mm") for z in zones]
-        if not all(_number(d) and 0 < d <= 4000 for d in ranges):
-            continue
-        if run and row["t_ms"] - run[-1][0] > MAX_GAP_MS:
-            run.clear()
-        run.append((row["t_ms"], min(ranges), _pitch(row)))
-    if len(run) >= 3 and run[-1][0] - run[0][0] >= 100:
-        if rows[-1]["t_ms"] - run[-1][0] <= MAX_GAP_MS:
-            return run
-    return []
-
-
-def classify_event(event):
-    """Advisory local nearest-prototype label, or None for uncertain/sparse data.
-
-    Each class currently has one hand-authored prototype. The ambiguity checks
-    below are starting thresholds in normalized feature space, not accuracy scores.
+    With a trained model (see train_classifier.py) this is a k-nearest-neighbour vote whose
+    thresholds were calibrated on held-out data. Without one it falls back to the original
+    hand-authored prototypes, which are starting thresholds, not accuracy scores.
     """
-    if not isinstance(event, dict) or event.get("kind") in ("fault", "fall", "clear", "status"):
+    features = event_features(event)
+    if features is None:
         return None
-    rows = _window(event)
-    if not rows:
-        return None
-    now = event.get("t_ms")
-    if _number(now) and abs(now - rows[-1]["t_ms"]) > MAX_GAP_MS:
-        return None
-    # Classify the triggering beam, even if a different beam saw a closer object.
-    zone = event.get("dir")
-    zones = (zone,) if zone in ZONES else ZONES
-    after = [row for row in rows if _number(now) and row["t_ms"] >= now]
-    samples = _newest_run(after, zones) or _newest_run(rows, zones)
-    if not samples:
-        return None
-    distances = [p[1] for p in samples]
-    tilts = [p[2] for p in samples if p[2] is not None]
-    features = {
-        "min_distance_mm": min(distances),
-        "avg_distance_mm": sum(distances) / len(distances),
-        "distance_spread_mm": max(distances) - min(distances),
-        "closing_speed_mm_per_sec": (distances[0] - distances[-1]) * 1000 / (samples[-1][0] - samples[0][0]),
-        "avg_tilt_deg": sum(tilts) / len(tilts) if tilts else 0,
-    }
-    query = _features_to_vector(features)
-    if len(tilts) < 2:
+    has_tilt = features["avg_tilt_deg"] is not None
+    has_drop_evidence = has_tilt and bool(event.get("dropoff") or event.get("kind") == "dropoff")
+    if model is None:
+        model = _default_model()
+    if model:                      # model=False forces the hand-authored baseline
+        result = model.predict(features, allowed=None if has_drop_evidence else _NO_DROP)
+        if result["ambiguous"]:
+            return None
+        label = result["label"]
+        return "possible_dropoff" if label == "drop_off" else label
+    query = _features_to_vector(dict(features, avg_tilt_deg=features["avg_tilt_deg"] or 0))
+    if not has_tilt:
         query = query[:-1]  # omit the unobserved tilt feature from every distance
     ranked = []
     for prototype, label in DEFAULT_TRAINING_EXAMPLES:
         if label == "drop_off":
-            if len(tilts) < 2 or not (event.get("dropoff") or event.get("kind") == "dropoff"):
+            if not has_drop_evidence:
                 continue
             # The starter drop prototype specified a minimum above its mean.
             # Center its synthetic spread on its mean to obtain a feasible minimum.
@@ -133,6 +89,20 @@ def classify_event(event):
     if distance > 3.0 or distance >= 0.85 * ranked[1][0]:
         return None
     return "possible_dropoff" if label == "drop_off" else label
+
+
+# A trained model is loaded once from knn_model.json next to this file, if present.
+_NO_DROP = ("obstacle", "wall", "noise")
+_MODEL = []
+
+
+def _default_model():
+    if not _MODEL:
+        try:
+            _MODEL.append(KNNModel.load(os.path.join(os.path.dirname(__file__), "knn_model.json")))
+        except (OSError, ValueError, KeyError):
+            _MODEL.append(None)
+    return _MODEL[0]
 
 
 def walk_summary(events):
