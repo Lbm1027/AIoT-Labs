@@ -4,7 +4,7 @@ ROLE = None  # SET BEFORE EACH UPLOAD: "left" for the left board, "primary" for 
 
 # The three ToF sensors point forward. Each dict describes one physical board.
 LEFT = {
-    "SDA": 23, "SCL": 22,                        # Feather labels SDA / SCL
+    "SDA": 22, "SCL": 14,                        # Feather labels SDA / SCL
     "XSHUT_LEFT": None,                          # single sensor on this board: not wired
     "SPI_SCK": None, "SPI_MOSI": None, "SPI_MISO": None, "ADXL_CS": None,   # no accelerometer on the left arm
     "ADXL_INT1": None,
@@ -12,9 +12,9 @@ LEFT = {
     "BAT_ADC": 35,                               # Feather's built-in battery monitor (reads Vbat / 2)
 }
 PRIMARY = {
-    "SDA": 23, "SCL": 22,                        # Feather labels SDA / SCL
+    "SDA": 22, "SCL": 14,                        # Feather labels SDA / SCL
     "XSHUT_RIGHT": 32, "XSHUT_CENTER": 33,       # Feather labels 32 and 33
-    "SPI_SCK": 5, "SPI_MOSI": 18, "SPI_MISO": 19,   # Feather labels SCK, MO, MI
+    "SPI_SCK": 5, "SPI_MOSI": 19, "SPI_MISO": 21,   # Feather labels SCK, MO, MI
     "ADXL_CS": 4,                                # Feather label A5 (GPIO4)
     "ADXL_INT1": 27,                             # Feather label 27 (RTC pin, for motion wake)
     "BTN_RANGE": None, "BTN_QUIET": None,        # no buttons built
