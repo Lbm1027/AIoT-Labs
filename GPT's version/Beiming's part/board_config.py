@@ -4,7 +4,7 @@ ROLE = None  # SET BEFORE EACH UPLOAD: "left" for the left board, "primary" for 
 
 # The three ToF sensors point forward. Each dict describes one physical board.
 LEFT = {
-    "SDA": 23, "SCL": 22,                        # Feather labels SDA / SCL
+    "SDA": 22, "SCL": 14,                        # Feather labels SDA / SCL
     "XSHUT_LEFT": None,                          # single sensor on this board: not wired
     "SPI_SCK": None, "SPI_MOSI": None, "SPI_MISO": None, "ADXL_CS": None,   # no accelerometer on the left arm
     "ADXL_INT1": None,
@@ -12,9 +12,9 @@ LEFT = {
     "BAT_ADC": 35,                               # Feather's built-in battery monitor (reads Vbat / 2)
 }
 PRIMARY = {
-    "SDA": 23, "SCL": 22,                        # Feather labels SDA / SCL
+    "SDA": 22, "SCL": 14,                        # Feather labels SDA / SCL
     "XSHUT_RIGHT": 32, "XSHUT_CENTER": 33,       # Feather labels 32 and 33
-    "SPI_SCK": 5, "SPI_MOSI": 18, "SPI_MISO": 19,   # Feather labels SCK, MO, MI
+    "SPI_SCK": 5, "SPI_MOSI": 19, "SPI_MISO": 21,   # Feather labels SCK, MO, MI
     "ADXL_CS": 4,                                # Feather label A5 (GPIO4)
     "ADXL_INT1": 27,                             # Feather label 27 (RTC pin, for motion wake)
     "BTN_RANGE": None, "BTN_QUIET": None,        # no buttons built
@@ -25,10 +25,10 @@ I2C_ID = 0
 SPI_ID = 1
 I2C_HZ = 400_000
 SAMPLE_MS = 50                      # target 20 Hz
-OLED_ADDR = 0x3C
-OLED_HEIGHT = 32
-LEFT_OLED = False                   # each arm can have its own panel
-PRIMARY_OLED = True
+OLED_ADDR = 0x3C                    # oled not built
+OLED_HEIGHT = 32                    # oled not built
+LEFT_OLED = False                   # oled not built
+PRIMARY_OLED = False                # oled not built
 HAPTIC_MAX_MV = 2000                # set at or below motor's rated voltage
 MOTION_FORWARD_AXIS = 0             # ADXL345: X=0, Y=1, Z=2
 MOUNT_PITCH_DEG = 0                 # signed offset for sensor-to-IMU mounting
