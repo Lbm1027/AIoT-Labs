@@ -1,5 +1,7 @@
 """Connect the real warning state to Part B's commands and telemetry queue."""
 
+import json
+
 from command_server import CommandServer
 from settings import Settings, SettingError
 from uplink import Uplink
@@ -35,7 +37,8 @@ class Warnings:
 
     def __init__(self, watch, device_id):
         self.watch = watch
-        self.uplink = Uplink(None, device_id, max_queue=24, batch_size=4)
+        self.uplink = Uplink(None, device_id, max_queue=8, batch_size=1)
+        self.log_path = None
         self.last_sample = None
         self.encounter = None
         self.pending_event = None
@@ -80,6 +83,14 @@ class Warnings:
     def _publish(self, row, readings):
         fields = ("t_ms", "L_mm", "C_mm", "R_mm", "tilt")
         row["window"] = [{key: sample.get(key) for key in fields} for sample in readings]
+        if self.log_path:
+            # Local collection mode: append one JSON line to flash, no network involved.
+            try:
+                with open(self.log_path, "a") as f:
+                    f.write(json.dumps(row) + "\n")
+            except OSError:
+                pass
+            return
         self.uplink.enqueue(row, urgent=row["dropoff"])
 
     def status(self):
@@ -96,9 +107,8 @@ def make_command_handler(warnings, token, status_provider=None):
 
 
 def run_primary(config):
+    import gc
     import time
-    from integration_net import CommandEndpoint, TelemetryTransport
-    from wifi_manager import WifiManager
     from part_a import Watch
 
     watch = Watch()
@@ -108,6 +118,20 @@ def run_primary(config):
     watch.wake_pin = None
     wifi = endpoint = transport = None
     warnings = Warnings(watch, config.DEVICE_ID)
+    collect = getattr(config, "COLLECT_LOCAL", False)
+    if collect:
+        # One log file per power-up: ev_0001.jsonl, ev_0002.jsonl, ... in recording order.
+        n = 0
+        try:
+            with open("seq.txt") as f:
+                n = int(f.read())
+        except (OSError, ValueError):
+            pass
+        n += 1
+        with open("seq.txt", "w") as f:
+            f.write(str(n))
+        warnings.log_path = "ev_%04d.jsonl" % n
+        print("COLLECT: logging events to", warnings.log_path, "(Wi-Fi off)")
 
     def status():
         result = warnings.status()
@@ -121,16 +145,23 @@ def run_primary(config):
     channel_reported = False
     listening = False
     try:
-        try:
-            wifi = WifiManager(config.WIFI_SSID, config.WIFI_PASSWORD, coexist_espnow=True)
-            transport = TelemetryTransport(config.SERVER_IP, config.SERVER_PORT, config.API_KEY)
-            handler = make_command_handler(warnings, config.COMMAND_TOKEN, status)
-            endpoint = CommandEndpoint(handler, config.COMMAND_PORT)
-        except (AttributeError, ValueError, OSError) as exc:
-            print("Cloud setup:", exc)
+        if not collect:
+            from integration_net import CommandEndpoint, TelemetryTransport
+            from wifi_manager import WifiManager
+            try:
+                wifi = WifiManager(config.WIFI_SSID, config.WIFI_PASSWORD, coexist_espnow=True)
+                transport = TelemetryTransport(config.SERVER_IP, config.SERVER_PORT, config.API_KEY)
+                handler = make_command_handler(warnings, config.COMMAND_TOKEN, status)
+                endpoint = CommandEndpoint(handler, config.COMMAND_PORT)
+            except (AttributeError, ValueError, OSError) as exc:
+                print("Cloud setup:", exc)
+        next_gc = time.ticks_ms()
         while True:
             watch.step()
             warnings.capture()
+            if time.ticks_diff(time.ticks_ms(), next_gc) >= 0:
+                next_gc = time.ticks_add(time.ticks_ms(), 1000)
+                gc.collect()
             if endpoint is not None:
                 now = time.ticks_ms()
                 if time.ticks_diff(now, next_wifi) >= 0:

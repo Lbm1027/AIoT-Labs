@@ -1,0 +1,1 @@
+{"t_ms": 54, "window": [{"t_ms": 54, "R_mm": 0, "tilt": null, "L_mm": 0, "C_mm": 202}, {"t_ms": 102, "R_mm": 0, "tilt": null, "L_mm": null, "C_mm": 204}, {"t_ms": 154, "R_mm": 0, "tilt": null, "L_mm": 0, "C_mm": 227}], "dist_mm": 202, "dropoff": false, "dir": "C", "kind": "obstacle"}

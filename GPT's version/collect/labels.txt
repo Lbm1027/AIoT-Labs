@@ -1,0 +1,5 @@
+ev_0009 wall
+ev_0013 ev_0015 ev_0019 ev_0020 ev_0022 ev_0023 ev_0024 obstacle (chair, table, person standing x2, person walking x3)
+ev_0025 drop_off (stairs)
+ev_0028 ev_0029 ev_0030 noise
+All other files are discarded test or failed recordings.
