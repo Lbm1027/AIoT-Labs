@@ -1,8 +1,9 @@
-"""Host-side command, classification and walk-summary adapters for the wristband."""
-
 import math
 import os
 import re
+
+import joblib
+import pandas as pd
 
 from .edge_classifier_and_voice import (
     DEFAULT_TRAINING_EXAMPLES, _euclidean_distance, _features_to_vector,
@@ -11,7 +12,6 @@ from .features import (
     MAX_GAP_MS, ZONES, _newest_run, _number, _pitch, _window, event_features,
 )
 from .gate_and_walk_summary import estimate_gait_from_readings
-from .knn_model import KNNModel
 
 
 def parse_control(text):
@@ -50,58 +50,241 @@ def parse_control(text):
     raise ValueError("Try 'get status', 'set range to 2 meters', or 'quiet mode on'.")
 
 
-def classify_event(event, model=None):
-    """Advisory local label, or None for uncertain/sparse data.
+# Random Forest confidence threshold.
+# This is a conservative starting threshold, not a calibrated probability.
+MIN_RF_CONFIDENCE = 0.55
 
-    With a trained model (see train_classifier.py) this is a k-nearest-neighbour vote whose
-    thresholds were calibrated on held-out data. Without one it falls back to the original
-    hand-authored prototypes, which are starting thresholds, not accuracy scores.
-    """
-    features = event_features(event)
-    if features is None:
-        return None
-    has_tilt = features["avg_tilt_deg"] is not None
-    has_drop_evidence = has_tilt and bool(event.get("dropoff") or event.get("kind") == "dropoff")
+
+def _random_forest_features(event):
+    """Recreate the exact 36 features used during Random Forest training."""
+
+    window = event.get("window") or []
+    features = {}
+
+    # Overall event distance
+    value = event.get("dist_mm")
+
+    try:
+        features["dist_mm"] = (
+            float(value) if value is not None else math.nan
+        )
+    except (TypeError, ValueError):
+        features["dist_mm"] = math.nan
+
+    features["dropoff_flag"] = float(
+        bool(event.get("dropoff", False))
+    )
+
+    # Sensor statistics
+    for sensor in ("R_mm", "L_mm", "C_mm", "tilt"):
+        values = []
+
+        for item in window:
+            if not isinstance(item, dict):
+                continue
+
+            value = item.get(sensor)
+
+            if value is None:
+                continue
+
+            try:
+                value = float(value)
+            except (TypeError, ValueError):
+                continue
+
+            if math.isfinite(value):
+                values.append(value)
+
+        names = (
+            "mean", "std", "min", "max",
+            "first", "last", "range",
+        )
+
+        for name in names:
+            features[f"{sensor}_{name}"] = math.nan
+
+        if values:
+            mean = sum(values) / len(values)
+
+            features[f"{sensor}_mean"] = mean
+            features[f"{sensor}_std"] = math.sqrt(
+                sum((v - mean) ** 2 for v in values) / len(values)
+            )
+            features[f"{sensor}_min"] = min(values)
+            features[f"{sensor}_max"] = max(values)
+            features[f"{sensor}_first"] = values[0]
+            features[f"{sensor}_last"] = values[-1]
+            features[f"{sensor}_range"] = max(values) - min(values)
+
+    # Direction indicators
+    direction = str(event.get("dir", "unknown"))
+
+    for category in ("L", "C", "R"):
+        features[f"dir_{category}"] = float(
+            direction == category
+        )
+
+    # Event kind indicators
+    kind = str(event.get("kind", "unknown"))
+
+    for category in ("approach", "obstacle"):
+        features[f"kind_{category}"] = float(
+            kind == category
+        )
+
+    features["window_length"] = len(window)
+
+    return features
+
+
+def classify_event(event, model=None):
+    """Classify an event using the trained Random Forest."""
+
     if model is None:
         model = _default_model()
-    if model:                      # model=False forces the hand-authored baseline
-        result = model.predict(features, allowed=None if has_drop_evidence else _NO_DROP)
-        if result["ambiguous"]:
+
+    # Use the trained Random Forest when available.
+    if model:
+        estimator = model["model"]
+        feature_columns = model["feature_columns"]
+
+        feature_values = _random_forest_features(event)
+
+        # Keep the existing drop-off evidence restriction.
+        old_features = event_features(event)
+
+        has_tilt = (
+            old_features is not None
+            and old_features["avg_tilt_deg"] is not None
+        )
+
+        has_drop_evidence = (
+            has_tilt
+            and bool(event.get("dropoff") or event.get("kind") == "dropoff")
+        )
+
+        # Preserve the exact training feature order.
+        X = pd.DataFrame(
+            [{
+                column: feature_values.get(column, math.nan)
+                for column in feature_columns
+            }],
+            columns=feature_columns,
+        )
+
+        probabilities = estimator.predict_proba(X)[0]
+        classes = list(estimator.classes_)
+
+        # Never predict drop_off without the required evidence.
+        if not has_drop_evidence:
+            probabilities = [
+                probability if label != "drop_off" else 0.0
+                for label, probability in zip(classes, probabilities)
+            ]
+
+        total = sum(probabilities)
+
+        if total <= 0:
             return None
-        label = result["label"]
-        return "possible_dropoff" if label == "drop_off" else label
-    query = _features_to_vector(dict(features, avg_tilt_deg=features["avg_tilt_deg"] or 0))
+
+        probabilities = [p / total for p in probabilities]
+
+        best_index = max(
+            range(len(probabilities)),
+            key=lambda index: probabilities[index],
+        )
+
+        confidence = float(probabilities[best_index])
+        label = classes[best_index]
+
+        # Return None when the model is uncertain.
+        if confidence < MIN_RF_CONFIDENCE:
+            return None
+
+        # Convert model labels to the dashboard's labels.
+        if label in ("stationary_obstacle", "moving_obstacle"):
+            return "obstacle"
+
+        if label == "drop_off":
+            return "possible_dropoff"
+
+        if label == "wall":
+            return "wall"
+
+        return None
+
+    # Original hand-authored fallback if the model cannot be loaded.
+    features = event_features(event)
+
+    if features is None:
+        return None
+
+    has_tilt = features["avg_tilt_deg"] is not None
+
+    has_drop_evidence = (
+        has_tilt
+        and bool(event.get("dropoff") or event.get("kind") == "dropoff")
+    )
+
+    query = _features_to_vector(
+        dict(features, avg_tilt_deg=features["avg_tilt_deg"] or 0)
+    )
+
     if not has_tilt:
-        query = query[:-1]  # omit the unobserved tilt feature from every distance
+        query = query[:-1]
+
     ranked = []
+
     for prototype, label in DEFAULT_TRAINING_EXAMPLES:
         if label == "drop_off":
             if not has_drop_evidence:
                 continue
-            # The starter drop prototype specified a minimum above its mean.
-            # Center its synthetic spread on its mean to obtain a feasible minimum.
+
             prototype = dict(prototype)
-            prototype["min_distance_mm"] = prototype["avg_distance_mm"] - prototype["distance_spread_mm"] / 2
+            prototype["min_distance_mm"] = (
+                prototype["avg_distance_mm"]
+                - prototype["distance_spread_mm"] / 2
+            )
+
         vector = _features_to_vector(prototype)[:len(query)]
-        ranked.append((_euclidean_distance(query, vector), label))
+
+        ranked.append((
+            _euclidean_distance(query, vector),
+            label,
+        ))
+
     ranked.sort()
+
+    if len(ranked) < 2:
+        return None
+
     distance, label = ranked[0]
+
     if distance > 3.0 or distance >= 0.85 * ranked[1][0]:
         return None
+
     return "possible_dropoff" if label == "drop_off" else label
 
 
-# A trained model is loaded once from knn_model.json next to this file, if present.
-_NO_DROP = ("obstacle", "wall", "noise")
+# Load the trained Random Forest once from this folder.
 _MODEL = []
 
 
 def _default_model():
     if not _MODEL:
+        model_path = os.path.join(
+            os.path.dirname(__file__),
+            "hazard_model_augmented.joblib",
+        )
+
         try:
-            _MODEL.append(KNNModel.load(os.path.join(os.path.dirname(__file__), "knn_model.json")))
-        except (OSError, ValueError, KeyError):
+            _MODEL.append(joblib.load(model_path))
+
+        except Exception as exc:
+            print(f"Could not load Random Forest model: {exc}")
             _MODEL.append(None)
+
     return _MODEL[0]
 
 
