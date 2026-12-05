@@ -151,68 +151,43 @@ def classify_event(event, model=None):
 
         feature_values = _random_forest_features(event)
 
-        # Keep the existing drop-off evidence restriction.
-        old_features = event_features(event)
+        
+# Preserve the exact training feature order.
+X = pd.DataFrame(
+    [{
+        column: feature_values.get(column, math.nan)
+        for column in feature_columns
+    }],
+    columns=feature_columns,
+)
 
-        has_tilt = (
-            old_features is not None
-            and old_features["avg_tilt_deg"] is not None
-        )
+probabilities = estimator.predict_proba(X)[0]
+classes = list(estimator.classes_)
 
-        has_drop_evidence = (
-            has_tilt
-            and bool(event.get("dropoff") or event.get("kind") == "dropoff")
-        )
+best_index = max(
+    range(len(probabilities)),
+    key=lambda index: probabilities[index],
+)
 
-        # Preserve the exact training feature order.
-        X = pd.DataFrame(
-            [{
-                column: feature_values.get(column, math.nan)
-                for column in feature_columns
-            }],
-            columns=feature_columns,
-        )
+confidence = float(probabilities[best_index])
+label = classes[best_index]
 
-        probabilities = estimator.predict_proba(X)[0]
-        classes = list(estimator.classes_)
+# Return None when the model is uncertain.
+if confidence < MIN_RF_CONFIDENCE:
+    return None
 
-        # Never predict drop_off without the required evidence.
-        if not has_drop_evidence:
-            probabilities = [
-                probability if label != "drop_off" else 0.0
-                for label, probability in zip(classes, probabilities)
-            ]
+# Convert the four model classes to dashboard labels.
+if label in ("stationary_obstacle", "moving_obstacle"):
+    return "obstacle"
 
-        total = sum(probabilities)
+if label == "wall":
+    return "wall"
 
-        if total <= 0:
-            return None
+if label == "noise":
+    return "noise"
 
-        probabilities = [p / total for p in probabilities]
+return None
 
-        best_index = max(
-            range(len(probabilities)),
-            key=lambda index: probabilities[index],
-        )
-
-        confidence = float(probabilities[best_index])
-        label = classes[best_index]
-
-        # Return None when the model is uncertain.
-        if confidence < MIN_RF_CONFIDENCE:
-            return None
-
-        # Convert model labels to the dashboard's labels.
-        if label in ("stationary_obstacle", "moving_obstacle"):
-            return "obstacle"
-
-        if label == "drop_off":
-            return "possible_dropoff"
-
-        if label == "wall":
-            return "wall"
-
-        return None
 
     # Original hand-authored fallback if the model cannot be loaded.
     features = event_features(event)
