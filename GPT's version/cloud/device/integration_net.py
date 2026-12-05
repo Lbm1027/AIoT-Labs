@@ -8,6 +8,7 @@ from the sampling loop when using these transports.
 
 import json
 import socket
+import gc
 
 from timeutil import ms_diff, now_ms
 
@@ -166,6 +167,7 @@ class TelemetryTransport:
     def start(self, batch):
         if self.sock is not None or self.result is not None:
             return False
+        gc.collect()
         if not isinstance(batch, (list, tuple)) or not 1 <= len(batch) <= MAX_BATCH:
             self.result = ("drop", "batch must contain 1 to 10 events")
             return True
@@ -191,8 +193,8 @@ class TelemetryTransport:
             except OSError as exc:
                 if not _pending(exc):
                     raise
-        except OSError:
-            self.result = ("retry", "connection failed")
+        except OSError as exc:
+            self.result = ("retry", "connection failed %s" % (exc.args,))
         return True
 
     def _headers(self, header):

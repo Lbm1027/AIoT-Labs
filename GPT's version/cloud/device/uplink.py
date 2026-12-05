@@ -125,7 +125,15 @@ class Uplink:
         if self._inflight is None:
             if self._q and (self._urgent or ms_diff(self._clock(), self._due) >= 0):
                 batch = self._q[:self._batch]
-                if transport.start(batch):
+                try:
+                    started = transport.start(batch)
+                except MemoryError:
+                    print("UP MemoryError")
+                    import gc
+                    gc.collect()
+                    self._backoff()
+                    return
+                if started:
                     self._urgent = False
                     self._inflight = tuple(row["seq"] for row in batch)
             return
@@ -135,6 +143,7 @@ class Uplink:
         ids, self._inflight = self._inflight, None
         action, reply = outcome
         if action == RETRY:
+            print("UP retry:", reply)
             self._backoff()
             return
         # New events may be enqueued and older ones evicted during this request.
@@ -146,7 +155,7 @@ class Uplink:
         else:
             self.stats["dropped_rejected"] += len(ids)
         self._failures = 0
-        self._due = self._clock()
+        self._due = ms_add(self._clock(), 2000)
         self.stats["queued"] = len(self._q)
 
     def flush(self, timeout_ms=3000):

@@ -381,7 +381,8 @@ def create_app(config=None):
             limit = max(1, min(int(request.args.get("limit", 100)), 1000))
         except ValueError:
             return jsonify(ok=False, error="limit must be an integer"), 400
-        return jsonify(ok=True, events=fetch(limit, request.args.get("device")))
+        return jsonify(ok=True, events=fetch(limit, request.args.get("device"),
+                                             include_window=request.args.get("window") == "1"))
 
     def stats_dict():
         db = get_db()

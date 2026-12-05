@@ -95,7 +95,7 @@ class WristbandTests(unittest.TestCase):
         self.assertEqual((event["dir"], event["label"], event["kind"]), ("C", "wall", "obstacle"))
         self.assertEqual(panel["summary"]["total_warning_events"], 1)
         self.assertEqual(panel["summary"]["closest_obstacle_mm"], event["dist_mm"])
-        self.assertIn(b"Wristband monitor", self.client.get("/system").data)
+        self.assertIn(b"Obstacle warning device dashboard", self.client.get("/system").data)
 
     def test_dashboard_command_changes_real_warning_engine(self):
         self.clear()

@@ -4,53 +4,17 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="referrer" content="no-referrer">
-  <title>Wristband monitor</title>
+  <title>Obstacle warning device dashboard</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='system.css') }}">
   <script defer src="{{ url_for('static', filename='system.js') }}"></script>
 </head>
 <body>
   <main>
     <header>
-      <h1>Wristband monitor</h1>
+      <h1>Obstacle warning device dashboard</h1>
       <button id="refresh" type="button">Refresh</button>
     </header>
     <div class="layout">
-      <section class="panel">
-        <div class="heading"><h2>Primary board</h2><span class="connection" id="connection">Checking</span></div>
-        <p id="board-message" role="status"></p>
-        <dl class="sensors">
-          <div><dt>Left</dt><dd id="sensor-L">—</dd></div>
-          <div><dt>Center</dt><dd id="sensor-C">—</dd></div>
-          <div><dt>Right</dt><dd id="sensor-R">—</dd></div>
-        </dl>
-        <dl class="details">
-          <div><dt>Right motor cue</dt><dd id="cue">—</dd></div>
-          <div><dt>Warning range</dt><dd id="range">—</dd></div>
-          <div><dt>Quiet mode</dt><dd id="quiet">—</dd></div>
-          <div><dt>Left-arm link</dt><dd id="link">—</dd></div>
-          <div><dt>Hardware faults</dt><dd id="faults">—</dd></div>
-        </dl>
-      </section>
-
-      <section class="panel">
-        <h2>Board control</h2>
-        <form id="controls">
-          {% if control_key_required %}
-          <label for="control-key">Dashboard control key</label>
-          <input id="control-key" type="password" autocomplete="off">
-          {% endif %}
-          <label for="command">Typed or spoken command</label>
-          <input id="command" type="text" maxlength="200" placeholder="Set range to 2 meters" required>
-          <div class="buttons">
-            <button id="send" class="primary" type="submit">Send to board</button>
-            <button id="record" type="button">Record voice</button>
-          </div>
-          <p class="hint">Try “quiet mode on” or “get status”. Settings apply to the primary board.</p>
-        </form>
-        <p id="voice-message" role="status"></p>
-        <output id="command-result" aria-live="polite"></output>
-      </section>
-
       <section class="panel chart">
         <div class="heading"><h2>Obstacle distance</h2><span class="unit">By event order</span></div>
         <div id="plot" aria-live="off">Waiting for telemetry…</div>
