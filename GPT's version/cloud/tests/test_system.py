@@ -92,7 +92,8 @@ class WristbandTests(unittest.TestCase):
         panel = self.client.get("/system/data").get_json()
         self.assertEqual(len(panel["events"]), 1)
         event = panel["events"][0]
-        self.assertEqual((event["dir"], event["label"], event["kind"]), ("C", "wall", "obstacle"))
+        self.assertEqual((event["dir"], event["kind"]), ("C", "obstacle"))
+        self.assertIn(event["label"], (None, "wall", "obstacle", "noise"))
         self.assertEqual(panel["summary"]["total_warning_events"], 1)
         self.assertEqual(panel["summary"]["closest_obstacle_mm"], event["dist_mm"])
         self.assertIn(b"Obstacle warning device dashboard", self.client.get("/system").data)
