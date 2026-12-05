@@ -152,41 +152,42 @@ def classify_event(event, model=None):
         feature_values = _random_forest_features(event)
 
         
-# Preserve the exact training feature order.
-X = pd.DataFrame(
-    [{
-        column: feature_values.get(column, math.nan)
-        for column in feature_columns
-    }],
-    columns=feature_columns,
-)
 
-probabilities = estimator.predict_proba(X)[0]
-classes = list(estimator.classes_)
+        # Preserve the exact training feature order.
+        X = pd.DataFrame(
+            [{
+                column: feature_values.get(column, math.nan)
+                for column in feature_columns
+            }],
+            columns=feature_columns,
+        )
 
-best_index = max(
-    range(len(probabilities)),
-    key=lambda index: probabilities[index],
-)
+        probabilities = estimator.predict_proba(X)[0]
+        classes = list(estimator.classes_)
 
-confidence = float(probabilities[best_index])
-label = classes[best_index]
+        best_index = max(
+            range(len(probabilities)),
+            key=lambda index: probabilities[index],
+        )
 
-# Return None when the model is uncertain.
-if confidence < MIN_RF_CONFIDENCE:
-    return None
+        confidence = float(probabilities[best_index])
+        label = classes[best_index]
 
-# Convert the four model classes to dashboard labels.
-if label in ("stationary_obstacle", "moving_obstacle"):
-    return "obstacle"
+        # Return None when the model is uncertain.
+        if confidence < MIN_RF_CONFIDENCE:
+            return None
 
-if label == "wall":
-    return "wall"
+        # Convert the four model classes to dashboard labels.
+        if label in ("stationary_obstacle", "moving_obstacle"):
+            return "obstacle"
 
-if label == "noise":
-    return "noise"
+        if label == "wall":
+            return "wall"
 
-return None
+        if label == "noise":
+            return "noise"
+
+        return None
 
 
     # Original hand-authored fallback if the model cannot be loaded.
