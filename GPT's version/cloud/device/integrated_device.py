@@ -2,7 +2,6 @@
 
 import json
 
-from command_server import CommandServer
 from settings import Settings, SettingError
 from uplink import Uplink
 
@@ -102,6 +101,7 @@ class Warnings:
 
 
 def make_command_handler(warnings, token, status_provider=None):
+    from command_server import CommandServer   # imported only when the control server is used
     return CommandServer(LiveSettings(warnings.watch), token,
                          status_provider=status_provider or warnings.status).handle
 
@@ -151,8 +151,9 @@ def run_primary(config):
             try:
                 wifi = WifiManager(config.WIFI_SSID, config.WIFI_PASSWORD, coexist_espnow=True)
                 transport = TelemetryTransport(config.SERVER_IP, config.SERVER_PORT, config.API_KEY)
-                handler = make_command_handler(warnings, config.COMMAND_TOKEN, status)
-                endpoint = CommandEndpoint(handler, config.COMMAND_PORT)
+                if getattr(config, "COMMAND_SERVER", True):
+                    handler = make_command_handler(warnings, config.COMMAND_TOKEN, status)
+                    endpoint = CommandEndpoint(handler, config.COMMAND_PORT)
             except (AttributeError, ValueError, OSError) as exc:
                 print("Cloud setup:", exc)
         next_gc = time.ticks_ms()
@@ -162,7 +163,7 @@ def run_primary(config):
             if time.ticks_diff(time.ticks_ms(), next_gc) >= 0:
                 next_gc = time.ticks_add(time.ticks_ms(), 1000)
                 gc.collect()
-            if endpoint is not None:
+            if wifi is not None:
                 now = time.ticks_ms()
                 if time.ticks_diff(now, next_wifi) >= 0:
                     next_wifi = time.ticks_add(now, 250)
@@ -171,19 +172,21 @@ def run_primary(config):
                         if connected and not channel_reported:
                             channel_reported = True
                             print("Wristband command IP:", wifi.ip, "Wi-Fi channel:", wifi.channel())
-                        if connected and not listening:
-                            endpoint.start()
-                            listening = True
-                        elif not connected and listening:
-                            endpoint.close()
-                            listening = False
+                        if endpoint is not None:
+                            if connected and not listening:
+                                endpoint.start()
+                                listening = True
+                            elif not connected and listening:
+                                endpoint.close()
+                                listening = False
                     except OSError:
                         connected = False
-                        endpoint.close()
+                        if endpoint is not None:
+                            endpoint.close()
                         listening = False
                 if time.ticks_diff(now, next_network) >= 0:
                     next_network = time.ticks_add(now, 5)
-                    if connected and listening:
+                    if endpoint is not None and connected and listening:
                         endpoint.poll()
                     warnings.uplink.service_async(transport, connected)
             time.sleep_ms(2)

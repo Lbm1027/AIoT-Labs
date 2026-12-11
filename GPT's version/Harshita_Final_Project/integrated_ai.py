@@ -179,7 +179,7 @@ def classify_event(event, model=None):
 
         # Convert the four model classes to dashboard labels.
         if label in ("stationary_obstacle", "moving_obstacle"):
-            return "obstacle"
+            return label
 
         if label == "wall":
             return "wall"
